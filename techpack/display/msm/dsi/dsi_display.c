@@ -8414,6 +8414,26 @@ int dsi_display_enable(struct dsi_display *display)
 			DSI_INFO("need read gamma at first power on");
 			dsi_display_gamma_read(display);
 		}
+
+		/*
+		 * During continuous splash the panel is left in the bootloader
+		 * bootup timing (60fps) while the SDE/DMS core already assumes
+		 * the preferred 120fps mode, and sde_connector starts with
+		 * last_panel_power_mode == ON, so no SET_POWER_MODE transition
+		 * is ever issued to bring the panel out of splash. Fire the
+		 * panel's own nolp sequence once here: the AMB655X 120fps
+		 * nolp-command carries the explicit 120hz transition
+		 * (reg 0x60 = 0x10) wrapped in DISP_OFF/ON + F0 unlock/lock, so
+		 * sending it on the splash-matched cur_mode performs the
+		 * timing switch without a full DMS off/on cycle.
+		 */
+		if (!strcmp(display->panel->oplus_priv.vendor_name, "AMB655X")) {
+			rc = dsi_panel_set_nolp(display->panel);
+			if (rc)
+				DSI_ERR("[%s] failed to send splash nolp, rc=%d\n",
+					 display->name, rc);
+			display->panel->power_mode = SDE_MODE_DPMS_ON;
+		}
 #endif /*OPLUS_BUG_STABILITY*/
 
 		return 0;
